@@ -679,10 +679,24 @@ async function getRecs(ri){
   const list=Object.entries(js).map(([id,v])=>cleanRec({id,...(v||{})})).sort((a,b)=>b.score-a.score).slice(0,10);
   return{list,shared:true}}catch(e){}}
  return{list:((store.recs||{})[ri]||[]).map(cleanRec).sort((a,b)=>b.score-a.score).slice(0,10),shared:false}}
+async function putRec(ri,rec){
+ if(!DB||!/^[a-z0-9]{6,20}$/.test(rec.id||''))return false;
+ try{const r=await tmo(fetch(`${RTDB}/records/${ri}/${rec.id}.json`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:String(rec.name||'Anónimo').slice(0,16)||'Anónimo',score:Math.round(rec.score),stars:Math.round(rec.stars),time:Math.round(rec.time),at:rec.at||Date.now()})}),10000);
+  if(r.ok)return true;
+  // already uploaded earlier (the rules refuse overwrites): count it as shared
+  if(r.status===401||r.status===403){const g=await tmo(fetch(`${RTDB}/records/${ri}/${rec.id}.json`),8000);if(g.ok&&(await g.json()))return true}
+  return false}catch(e){return false}}
 async function addRec(ri,rec){
+ rec.at=Date.now();
  store.recs=store.recs||{};const l=(store.recs[ri]=store.recs[ri]||[]);l.push(rec);l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,10);save();
- if(!DB)return false;
- try{const r=await tmo(fetch(`${RTDB}/records/${ri}/${rec.id}.json`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:rec.name,score:rec.score,stars:rec.stars,time:rec.time,at:Date.now()})}),10000);return r.ok}catch(e){return false}}
+ const ok=await putRec(ri,rec);if(ok){rec.synced=true;save()}return ok}
+/* records that stayed only on this phone (offline, or saved before sharing was on) go up when there is a connection */
+let syncing=false;
+async function syncRecs(){
+ if(!DB||syncing||!navigator.onLine)return;syncing=true;let any=false;
+ try{for(const ri of Object.keys(store.recs||{})){for(const rec of store.recs[ri]||[]){if(rec.synced||!rec.id||!(rec.score>0))continue;if(await putRec(+ri,rec)){rec.synced=true;any=true}}}}finally{syncing=false}
+ if(any){save();if($('menu').classList.contains('on'))menuRecs()}}
+addEventListener('online',syncRecs);
 function renderRecs(list,meId,pend){
  const rows=list.slice();if(pend)rows.push({...pend,pend:true});rows.sort((a,b)=>b.score-a.score);
  const shown=rows.slice(0,10);
@@ -750,6 +764,7 @@ const hot=window.claude?.hot;
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function boot(d){
  floaties();
+ setTimeout(syncRecs,1500);
  if(d&&typeof d.lvl==='number')store.lvl=d.lvl;
  showMenu();
  requestAnimationFrame(frame);
