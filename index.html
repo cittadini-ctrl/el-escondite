@@ -667,24 +667,22 @@ function finish(){
  setTimeout(()=>showDone(el),3300);
 }
 /* ================= records ================= */
-/* Firebase (Firestore REST). Fill these two values to share records between phones. */
-const FB={projectId:'',apiKey:''};
-const DB=!!(FB.projectId&&FB.apiKey);
-const FBU=()=>`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents`;
+/* Firebase Realtime Database. Paste the database URL here to share records between phones. */
+const RTDB='';
+const DB=/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)$/.test(RTDB);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tmo=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
 const cleanRec=r=>({id:String(r.id||''),name:String(r.name||'Anónimo').slice(0,16),score:Math.max(0,Math.round(+r.score||0)),stars:clamp(Math.round(+r.stars||0),0,3),time:Math.max(0,Math.round(+r.time||0))});
 async function getRecs(ri){
- if(DB){try{const r=await tmo(fetch(`${FBU()}:runQuery?key=${FB.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'records_'+ri}],orderBy:[{field:{fieldPath:'score'},direction:'DESCENDING'}],limit:10}})}),10000);
-  if(!r.ok)throw 0;const js=await r.json();
-  const list=js.filter(x=>x.document).map(x=>{const f=x.document.fields||{};return cleanRec({id:x.document.name.split('/').pop(),name:f.name?.stringValue,score:f.score?.integerValue,stars:f.stars?.integerValue,time:f.time?.integerValue})});
+ if(DB){try{const r=await tmo(fetch(`${RTDB}/records/${ri}.json?orderBy=%22score%22&limitToLast=10`),10000);
+  if(!r.ok)throw 0;const js=await r.json()||{};
+  const list=Object.entries(js).map(([id,v])=>cleanRec({id,...(v||{})})).sort((a,b)=>b.score-a.score).slice(0,10);
   return{list,shared:true}}catch(e){}}
  return{list:((store.recs||{})[ri]||[]).map(cleanRec).sort((a,b)=>b.score-a.score).slice(0,10),shared:false}}
 async function addRec(ri,rec){
  store.recs=store.recs||{};const l=(store.recs[ri]=store.recs[ri]||[]);l.push(rec);l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,10);save();
  if(!DB)return false;
- const iv=n=>({integerValue:String(Math.round(n))});
- try{const r=await tmo(fetch(`${FBU()}/records_${ri}?documentId=${rec.id}&key=${FB.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{name:{stringValue:rec.name},score:iv(rec.score),stars:iv(rec.stars),time:iv(rec.time),at:iv(Date.now())}})}),10000);return r.ok}catch(e){return false}}
+ try{const r=await tmo(fetch(`${RTDB}/records/${ri}/${rec.id}.json`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:rec.name,score:rec.score,stars:rec.stars,time:rec.time,at:Date.now()})}),10000);return r.ok}catch(e){return false}}
 function renderRecs(list,meId,pend){
  const rows=list.slice();if(pend)rows.push({...pend,pend:true});rows.sort((a,b)=>b.score-a.score);
  const shown=rows.slice(0,10);
