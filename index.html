@@ -668,7 +668,7 @@ function finish(){
 }
 /* ================= records ================= */
 /* Firebase Realtime Database. Paste the database URL here to share records between phones. */
-const RTDB='';
+const RTDB='https://el-escondite-d45b0-default-rtdb.firebaseio.com';
 const DB=/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)$/.test(RTDB);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tmo=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
